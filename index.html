@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GitHub 圖床上傳 &amp; jsDelivr CDN 轉換工具</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+          </svg>
+          GitHub 圖床上傳 &amp; jsDelivr CDN
+          <span class="badge">純前端 · 零外部相依</span>
+          <span class="badge badge-offline">支援完全離線開啟</span>
+        </h1>
+        <p class="subtitle">
+          直接貼上系統剪貼簿圖片（<span class="kbd">Ctrl</span>+<span class="kbd">V</span>）或拖曳圖檔，推送到 GitHub Public Repo（可選同步留言至 Issue）並自動產生 jsDelivr 全球 CDN 連結。
+        </p>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="upload">📤 上傳圖片</button>
+      <button class="tab-btn" data-tab="converter">🔄 網址轉換器（完全離線可用）</button>
+      <button class="tab-btn" data-tab="history">🕒 上傳紀錄 (<span id="historyCount">0</span>)</button>
+    </div>
+
+    <!-- TAB 1: UPLOAD -->
+    <div id="tab-upload" class="tab-panel active">
+      <!-- Auth & Repo Settings -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">🔐 GitHub 帳號授權與目標設定</div>
+          <div class="inline-row">
+            <button id="btnTestConn" class="btn btn-secondary btn-sm">測試連線</button>
+            <button id="btnClearConfig" class="btn btn-danger btn-sm">清除全部設定</button>
+          </div>
+        </div>
+
+        <!-- Signed-in User Bar (shown when token is verified) -->
+        <div id="userBar" class="user-bar" style="display: none;">
+          <div class="user-info">
+            <div class="user-avatar" id="userAvatar">GH</div>
+            <div>
+              <div class="user-name" id="userName">已登入 GitHub</div>
+              <div class="user-handle" id="userHandle">@username</div>
+            </div>
+          </div>
+          <div class="inline-row">
+            <button id="btnRefreshRepos" class="btn btn-secondary btn-sm">重新整理 Repo 清單</button>
+            <button id="btnLogout" class="btn btn-danger btn-sm">登出帳號</button>
+          </div>
+        </div>
+
+        <!-- Auth Mode Tabs -->
+        <div id="authSection">
+          <div class="auth-tabs" role="tablist">
+            <button type="button" class="auth-tab active" data-auth="quick-login">🚀 快速登入 GitHub（免架伺服器）</button>
+            <button type="button" class="auth-tab" data-auth="oauth">🔑 GitHub OAuth 登入（需 Proxy）</button>
+            <button type="button" class="auth-tab" data-auth="manual-pat">🛡️ 手動輸入 Fine-grained PAT</button>
+          </div>
+
+          <!-- Mode 1: Quick GitHub Login -->
+          <div id="auth-quick-login" class="auth-panel active">
+            <div class="step-list">
+              <div class="step-item">
+                <span class="step-num">1</span>
+                <span>點擊按鈕前往 GitHub 登入並一鍵產生 <code>public_repo</code> 授權金鑰：</span>
+                <a
+                  href="https://github.com/settings/tokens/new?description=GitHub%20Image%20CDN%20Uploader&scopes=public_repo"
+                  target="_blank"
+                  rel="noopener"
+                  class="btn btn-github btn-sm"
+                >
+                  前往 GitHub 授權登入 ↗
+                </a>
+              </div>
+              <div class="step-item">
+                <span class="step-num">2</span>
+                <span>在 GitHub 頁面捲到最下方按「Generate token」，將產生的金鑰貼在下方並登入：</span>
+              </div>
+            </div>
+            <div class="inline-row" style="margin-top: 10px;">
+              <div class="input-wrap" style="flex: 1; min-width: 240px;">
+                <input id="quickTokenInput" type="password" placeholder="貼上 ghp_... 或 github_pat_..." autocomplete="off" />
+                <button type="button" class="toggle-vis" data-toggle-for="quickTokenInput">顯示</button>
+              </div>
+              <button type="button" id="btnQuickSignIn" class="btn btn-primary">登入並載入 Repo</button>
+            </div>
+            <p class="small-note">登入成功後，系統會自動帶入你的 GitHub 帳號並列出所有 Public Repo 與分支供下拉選取，憑證僅存於本機瀏覽器。</p>
+          </div>
+
+          <!-- Mode 2: Standard OAuth Login (with optional proxy) -->
+          <div id="auth-oauth" class="auth-panel">
+            <p class="small-note" style="margin-top: 0; margin-bottom: 10px;">
+              使用標準 GitHub OAuth 2.0 跳轉登入。因 GitHub 限制瀏覽器跨網域交換 Token，需填入你的 OAuth App <code>Client ID</code> 與輕量代理網址（本資料夾已附 <code>oauth-proxy-worker.js</code> 範本）。
+            </p>
+            <div class="grid-2">
+              <div class="field">
+                <label for="oauthClientId">GitHub OAuth App Client ID</label>
+                <input id="oauthClientId" type="text" placeholder="例如：Ov23liXXXXXXXXXXXXXX" />
+              </div>
+              <div class="field">
+                <label for="oauthProxyUrl">Token 交換代理網址（Cloudflare Worker）</label>
+                <input id="oauthProxyUrl" type="url" placeholder="https://your-worker.workers.dev/exchange" />
+              </div>
+            </div>
+            <div class="inline-row" style="margin-top: 12px;">
+              <button type="button" id="btnOAuthLogin" class="btn btn-github">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+                </svg>
+                使用 GitHub OAuth 登入
+              </button>
+              <span class="small-note" style="margin-top: 0;">（注意：OAuth 跳轉需透過 HTTP/HTTPS 開啟本頁，<code>file://</code> 無法接收回呼）</span>
+            </div>
+          </div>
+
+          <!-- Mode 3: Manual Fine-grained PAT -->
+          <div id="auth-manual-pat" class="auth-panel">
+            <div class="field">
+              <label for="ghToken">
+                <span>GitHub Personal Access Token（可只授權單一圖床 Repo）</span>
+                <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color: var(--primary); text-decoration: none; font-size: 0.78rem;">建立 Fine-grained Token ↗</a>
+              </label>
+              <div class="inline-row">
+                <div class="input-wrap" style="flex: 1; min-width: 240px;">
+                  <input id="ghToken" type="password" placeholder="github_pat_... 或 ghp_..." autocomplete="off" />
+                  <button type="button" class="toggle-vis" data-toggle-for="ghToken">顯示</button>
+                </div>
+                <button type="button" id="btnVerifyManualToken" class="btn btn-secondary">驗證並載入帳號</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- Repo Target Fields -->
+        <div id="repoDropdownWrap" class="field" style="display: none; margin-bottom: 14px;">
+          <label for="repoSelect">
+            <span>快速選擇你的 Public Repo</span>
+            <span id="repoCountLabel" style="font-weight: 400;"></span>
+          </label>
+          <select id="repoSelect">
+            <option value="">-- 請選擇一個 Public Repo --</option>
+          </select>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label for="ghOwner">使用者名稱 / Organization</label>
+            <input id="ghOwner" type="text" placeholder="例如：octocat" />
+          </div>
+
+          <div class="field">
+            <label for="ghRepo">Public Repo 名稱</label>
+            <input id="ghRepo" type="text" placeholder="例如：image-host" />
+          </div>
+
+          <div class="field">
+            <label for="ghBranch">分支名稱 (Branch)</label>
+            <div class="repo-picker-row">
+              <input id="ghBranch" type="text" list="branchDatalist" placeholder="main" value="main" />
+              <datalist id="branchDatalist"></datalist>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-top: 14px; align-items: end;">
+          <div class="field">
+            <label for="ghPath">存放目錄（支援 {YYYY}/{MM}/{DD}）</label>
+            <input id="ghPath" type="text" placeholder="images/{YYYY}/{MM}" value="images/{YYYY}/{MM}" />
+          </div>
+
+          <div class="field">
+            <label class="checkbox-row" style="margin-bottom: 2px;">
+              <input type="checkbox" id="enableIssue" />
+              <span>同步貼到指定 Issue 留言</span>
+            </label>
+            <input id="ghIssueNumber" type="number" min="1" list="issueDatalist" placeholder="Issue 編號（例如：1）" disabled />
+            <datalist id="issueDatalist"></datalist>
+          </div>
+
+          <div class="field">
+            <label for="compressMode">圖片輸出品質（本機瀏覽器處理）</label>
+            <select id="compressMode">
+              <option value="original">保持原始檔案（不重新編碼）</option>
+              <option value="webp-90">轉為 WebP（高品質 90%）</option>
+              <option value="webp-80">轉為 WebP（平衡 80%，推薦）</option>
+              <option value="jpeg-85">轉為 JPEG（85%，透明底填白）</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="connStatus" class="status-msg"></div>
+
+        <details class="hint-box">
+          <summary>💡 關於離線使用、免登入限制與 Token 安全性說明</summary>
+          <ul>
+            <li><strong>完全離線開啟</strong>：本工具不引用任何外部 CSS/JS/字型/圖示庫，無網路環境也能正常開啟、檢視上傳紀錄與使用「網址轉換器」（實際推送至 GitHub 時才需網路）。</li>
+            <li><strong>為什麼需要登入或 Token</strong>：GitHub 官方 API 禁止匿名寫入任何 Repo 或 Issue。所有憑證皆僅儲存在你的瀏覽器 <code>localStorage</code>，直接透過 HTTPS 呼叫 <code>api.github.com</code>。</li>
+            <li><strong>jsDelivr 限制</strong>：僅支援 <strong>Public Repo</strong>，單檔建議小於 20 MB。</li>
+          </ul>
+        </details>
+      </section>
+
+      <!-- Upload Dropzone -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">🖼️ 貼上或選取圖片</div>
+          <div class="inline-row">
+            <label class="checkbox-row" style="font-size: 0.84rem;">
+              <input type="checkbox" id="autoUpload" checked />
+              <span>貼上 / 拖曳後自動上傳</span>
+            </label>
+            <button id="btnUploadAll" class="btn btn-primary btn-sm" style="display: none;">全部上傳</button>
+          </div>
+        </div>
+
+        <div id="dropzone" class="dropzone" tabindex="0">
+          <div class="dropzone-icon">📋</div>
+          <div class="dropzone-title">直接按 <span class="kbd">Ctrl</span> + <span class="kbd">V</span> 貼上剪貼簿圖片，或將圖片拖曳到此處</div>
+          <div class="dropzone-sub">支援 PNG、JPG、GIF、WebP、SVG、AVIF（可一次拖曳多張）</div>
+          <div class="dropzone-actions">
+            <button type="button" id="btnPickFile" class="btn btn-primary">選擇圖片檔案</button>
+            <button type="button" id="btnReadClipboard" class="btn btn-secondary">讀取系統剪貼簿圖片</button>
+          </div>
+          <input id="fileInput" type="file" accept="image/*" multiple hidden />
+        </div>
+
+        <div id="queueList" class="queue-list"></div>
+      </section>
+    </div>
+
+    <!-- TAB 2: URL CONVERTER -->
+    <div id="tab-converter" class="tab-panel">
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">🔄 GitHub 圖片網址 → jsDelivr CDN 轉換器（完全離線 &amp; 免登入）</div>
+        </div>
+        <p class="subtitle" style="margin-bottom: 14px;">
+          貼上任意 GitHub Raw 或檔案連結（支援 <code>raw.githubusercontent.com</code> 與 <code>github.com/.../blob/...</code>），立即轉換為 jsDelivr 全球 CDN 格式。
+        </p>
+
+        <div class="field">
+          <label for="convInput">原始 GitHub 圖片連結</label>
+          <input id="convInput" type="text" placeholder="例如：https://raw.githubusercontent.com/user/repo/main/images/pic.png" />
+        </div>
+
+        <div id="convResult" class="result-box" style="margin-top: 14px; display: none;">
+          <div class="url-row">
+            <span class="url-tag tag-cdn">jsDelivr</span>
+            <a id="convCdnLink" class="url-text" target="_blank" rel="noopener"></a>
+            <button class="btn btn-success btn-sm" id="btnCopyConvCdn">複製</button>
+          </div>
+          <div class="url-row">
+            <span class="url-tag tag-raw">Markdown</span>
+            <span id="convMdText" class="url-text"></span>
+            <button class="btn btn-secondary btn-sm" id="btnCopyConvMd">複製</button>
+          </div>
+          <div class="url-row">
+            <span class="url-tag tag-raw">HTML</span>
+            <span id="convHtmlText" class="url-text"></span>
+            <button class="btn btn-secondary btn-sm" id="btnCopyConvHtml">複製</button>
+          </div>
+          <div style="margin-top: 10px;">
+            <img id="convPreview" alt="預覽" style="max-width: 100%; max-height: 280px; border-radius: 8px; border: 1px solid var(--border); display: none;" />
+          </div>
+        </div>
+        <div id="convError" class="status-msg err"></div>
+      </section>
+    </div>
+
+    <!-- TAB 3: HISTORY -->
+    <div id="tab-history" class="tab-panel">
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">🕒 本機上傳紀錄（最多保留 50 筆）</div>
+          <button id="btnClearHistory" class="btn btn-danger btn-sm">清空本機紀錄</button>
+        </div>
+        <div id="historyList" class="queue-list"></div>
+      </section>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
